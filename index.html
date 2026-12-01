@@ -120,7 +120,7 @@ function parse(rows,team){
   const e={team,groups:{},ta:0,kpi:0,payout:0};
   map.forEach((m,j)=>{if(!m)return;const v=r[j]||'';
    if(m.t==='code')e.code=v.trim();else if(m.t==='name')e.name=v.trim();
-   else if(m.t==='ta')e.ta+=num(v);else if(m.t==='payout')e.payout+=num(v);else if(m.t==='kpi'){const k=num(v);if(k)e.kpi=k}
+   else if(m.t==='ta')e.ta=(team==='BP'?e.ta:0)+num(v);else if(m.t==='payout')e.payout=(team==='BP'?e.payout:0)+num(v);else if(m.t==='kpi'){const k=num(v);if(k)e.kpi=k}
    else{const g=e.groups[m.g]??={ach:0,slab:'No slab',inc:0,amt:0};
     if(m.t==='slab'){const s=v.trim();g.slab=s&&s!=='-'?s:'No slab'}else g[m.t]=num(v)}});
   e.total=sum(Object.values(e.groups),g=>g.amt);return e})}

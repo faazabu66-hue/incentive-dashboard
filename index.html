@@ -103,7 +103,7 @@ select{padding:7px 10px;border:1px solid var(--bd);border-radius:10px;min-width:
 /* ===== CONFIG: edit these. Add a line to tabs for each team/tab. sum:true adds up repeated TA / Pay Out columns ===== */
 const CONFIG={
  sheetId:'1jDOQ7_hbd_wjQDp-3tXVbhYuN-T7-neH5-p94Xs55rA',
- tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true}],
+ tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true},{team:'CS Warranty',tab:'',gid:'PASTE_GID_HERE'}],
  refreshSec:60
 };
 /* ================================ */
@@ -132,14 +132,16 @@ function parse(rows,team,sm){
     if(m.t==='slab'){const s=v.trim();g.slab=s&&s!=='-'?s:'No slab'}else g[m.t]=num(v)}});
   e.total=sum(Object.values(e.groups),g=>g.amt);return e})}
 async function load(){
- try{let all=[];
-  for(const t of CONFIG.tabs){
+ try{let all=[],bad=[];
+  for(const t of CONFIG.tabs){try{
+   if(/PASTE/.test(t.gid))throw Error('gid not set yet');
    const u=`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=2&`+(t.gid?'gid='+t.gid:'sheet='+encodeURIComponent(t.tab))+'&_='+Date.now();
    const res=await fetch(u);if(!res.ok)throw Error('Cannot read "'+(t.tab||t.team)+'" (HTTP '+res.status+').');
    const txt=await res.text();if(txt.trim().startsWith('<'))throw Error('Sheet is private. Share it as "Anyone with the link can view".');
-   all=all.concat(parse(csv(txt),t.team,t.sum))}
+   all=all.concat(parse(csv(txt),t.team,t.sum))}catch(x){bad.push(t.team+': '+x.message)}}
+  if(!all.length&&bad.length)throw Error(bad.join(' | '));
   S.emps=all;S.cats=[...new Set(all.flatMap(e=>Object.keys(e.groups)))].filter(c=>all.some(e=>e.groups[c]?.amt));
-  $('#err').style.display='none';$('#st').className='';$('#st span').textContent='Live · '+new Date().toLocaleTimeString();
+  $('#err').style.display=bad.length?'block':'none';$('#err').textContent=bad.length?'Not loaded: '+bad.join(' | '):'';$('#st').className='';$('#st span').textContent='Live · '+new Date().toLocaleTimeString();
   render()}
  catch(x){$('#err').style.display='block';$('#err').textContent=x.message+' Check sheetId, gid and tab names in index.html.';$('#st').className='err';$('#st span').textContent='Not connected'}}
 function mk(id,type,data,opt){CH[id]?.destroy();CH[id]=new Chart($('#'+id),{type,data,options:Object.assign({responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}},opt||{})})}

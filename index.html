@@ -79,8 +79,8 @@ select{padding:7px 10px;border:1px solid var(--bd);border-radius:10px;min-width:
 </section>
 <section class="pg" id="p2">
  <div class="c s12 seg" id="seg"></div>
- <div class="c s8"><h3>Incentive mix per advisor</h3><div class="ch"><canvas id="d1"></canvas></div></div>
- <div class="c s4"><h3>KPI score (%)</h3><div class="ch"><canvas id="d2"></canvas></div></div>
+ <div class="c s8"><h3 id="h1">Incentive mix per advisor</h3><div class="ch"><canvas id="d1"></canvas></div></div>
+ <div class="c s4"><h3 id="h2">KPI score (%)</h3><div class="ch"><canvas id="d2"></canvas></div></div>
  <div class="c s5"><h3>Category share</h3><div class="ch"><canvas id="d3"></canvas></div></div>
  <div class="c s7"><h3>Advisors per slab in each category</h3><div class="ch"><canvas id="d4"></canvas></div></div>
  <div class="c s12"><h3>All advisors (click a heading to sort, click a row to open the report)</h3><div class="tw"><table id="tb"></table></div></div>
@@ -88,9 +88,9 @@ select{padding:7px 10px;border:1px solid var(--bd);border-radius:10px;min-width:
 <section class="pg" id="p3">
  <div class="c s12 seg noprint"><b>Advisor</b><select id="sel"></select><button class="chip" id="cp">Copy link</button><button class="chip" id="wa">Share on WhatsApp</button><button class="chip" onclick="print()">Print / save PDF</button></div>
  <div class="c s4"><div class="av" id="av"></div><div class="nm" id="pn"></div><div id="pm" style="color:var(--mut)"></div><div class="pf" id="pf"></div></div>
- <div class="c s4"><h3>Where the incentive comes from</h3><div class="ch"><canvas id="e1"></canvas></div></div>
+ <div class="c s4"><h3 id="t1">Where the incentive comes from</h3><div class="ch"><canvas id="e1"></canvas></div></div>
  <div class="c s4"><h3>You vs team average</h3><div class="ch"><canvas id="e2"></canvas></div></div>
- <div class="c s12"><h3>Category details</h3><div class="tw"><table id="pt"></table></div></div>
+ <div class="c s12"><h3 id="t3">Category details</h3><div class="tw"><table id="pt"></table></div></div>
 </section>
 </div>
 <aside id="ai">
@@ -103,7 +103,7 @@ select{padding:7px 10px;border:1px solid var(--bd);border-radius:10px;min-width:
 /* ===== CONFIG: edit these. Add a line to tabs for each team/tab. sum:true adds up repeated TA / Pay Out columns ===== */
 const CONFIG={
  sheetId:'1jDOQ7_hbd_wjQDp-3tXVbhYuN-T7-neH5-p94Xs55rA',
- tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true},{team:'CS Warranty',tab:'',gid:'2034808197',hd:1}],
+ tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true},{team:'CS Warranty',tab:'',gid:'2034808197',hd:1,type:'simple'}],
  refreshSec:60
 };
 /* ================================ */
@@ -113,25 +113,26 @@ Chart.defaults.font.family='Inter,"Segoe UI",system-ui,sans-serif';Chart.default
 const fm=n=>'₹'+Math.round(n).toLocaleString('en-IN'),pc=n=>(n*100).toFixed(1)+'%',sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const num=s=>{s=String(s??'').trim();if(!s||s==='-')return 0;const n=parseFloat(s.replace(/[,%₹\s]/g,''));return isNaN(n)?0:s.endsWith('%')?n/100:n};
 function csv(t){const r=[];let w=[],c='',q=0;for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h=='"'){if(t[i+1]=='"'){c+='"';i++}else q=0}else c+=h}else if(h=='"')q=1;else if(h==','){w.push(c);c=''}else if(h=='\n'){w.push(c);r.push(w);w=[];c=''}else if(h!='\r')c+=h}w.push(c);r.push(w);return r}
-function parse(rows,team,sm){
+function parse(rows,team,sm,sp){
  const K=s=>String(s||'').toLowerCase().replace(/[\s%]/g,'').replace(/^(.+)\1$/,'$1');
  const hi=rows.findIndex(r=>r.some(c=>['code','id'].includes(K(c))));if(hi<0)throw Error('No column named "Code" in '+team+' tab.');
  const F={achieved:'ach',slab:'slab',inc:'inc',amount:'amt'};let cur='';
  const map=rows[hi].map(l=>{l=String(l||'').trim();const k=K(l);
-  const A={id:'code',payrollname:'name',kpiscore:'kpi'};if(A[k])return{t:A[k]};
+  const A={id:'code',payrollname:'name',kpiscore:'kpi'};if(A[k])return{t:A[k]};const B={mainincentive:'main',eligibleincentive:'elig',anyrewards:'rew'};if(sp&&B[k])return{t:B[k]};
   if(['code','name','ta','kpi','payout'].includes(k))return{t:k};
   const m=l.match(/^(.*?)\s*(Achieved|Slab|Inc\s*%?|Amount)$/i);
   if(m){const g=m[1].trim();if(g)cur=g;const f=F[K(m[2])];if(f&&cur)return{t:f,g:cur}}
   return null});
  const ni=map.findIndex(m=>m&&m.t==='name'),ci=map.findIndex(m=>m&&m.t==='code');
  return rows.slice(hi+1).filter(r=>(r[ni]||'').trim()&&(r[ci]||'').trim()).map(r=>{
-  const e={team,groups:{},ta:0,kpi:0,payout:0};
+  const e={team,groups:{},ta:0,kpi:0,payout:0,main:0,elig:0,rew:0,simple:!!sp};
   map.forEach((m,j)=>{if(!m)return;const v=r[j]||'';
    if(m.t==='code')e.code=v.trim();else if(m.t==='name')e.name=v.trim();
    else if(m.t==='ta')e.ta=(sm?e.ta:0)+num(v);else if(m.t==='payout')e.payout=(sm?e.payout:0)+num(v);else if(m.t==='kpi'){const k=num(v);if(k)e.kpi=k}
+   else if(m.t==='main')e.main=num(v);else if(m.t==='elig')e.elig=num(v);else if(m.t==='rew')e.rew=num(v);
    else{const g=e.groups[m.g]??={ach:0,slab:'No slab',inc:0,amt:0};
     if(m.t==='slab'){const s=v.trim();g.slab=s&&s!=='-'?s:'No slab'}else g[m.t]=num(v)}});
-  e.total=sum(Object.values(e.groups),g=>g.amt)||e.payout;return e})}
+  e.total=e.simple?(e.main||e.payout):sum(Object.values(e.groups),g=>g.amt);return e})}
 async function load(){
  try{let all=[],bad=[];
   for(const t of CONFIG.tabs){try{
@@ -139,7 +140,7 @@ async function load(){
    const u=`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=${t.hd||2}&`+(t.gid?'gid='+t.gid:'sheet='+encodeURIComponent(t.tab))+'&_='+Date.now();
    const res=await fetch(u);if(!res.ok)throw Error('Cannot read "'+(t.tab||t.team)+'" (HTTP '+res.status+').');
    const txt=await res.text();if(txt.trim().startsWith('<'))throw Error('Sheet is private. Share it as "Anyone with the link can view".');
-   all=all.concat(parse(csv(txt),t.team,t.sum))}catch(x){bad.push(t.team+': '+x.message)}}
+   all=all.concat(parse(csv(txt),t.team,t.sum,t.type==='simple'))}catch(x){bad.push(t.team+': '+x.message)}}
   if(!all.length&&bad.length)throw Error(bad.join(' | '));
   S.emps=all;S.cats=[...new Set(all.flatMap(e=>Object.keys(e.groups)))].filter(c=>all.some(e=>e.groups[c]?.amt));
   $('#err').style.display=bad.length?'block':'none';$('#err').textContent=bad.length?'Not loaded: '+bad.join(' | '):'';$('#st').className='';$('#st span').textContent='Live · '+new Date().toLocaleTimeString();
@@ -149,11 +150,11 @@ function mk(id,type,data,opt){CH[id]?.destroy();CH[id]=new Chart($('#'+id),{type
 const money={ticks:{callback:v=>v>=1000?v/1000+'k':v}},nl={plugins:{legend:{display:false}}};
 const sl=n=>`<span class="pill" style="background:${SC[SL.indexOf(n)]||'#a855f7'}">${n}</span>`;
 function render(){p1();p2();p3()}
-function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.payout-a.payout)[0],kp=E.filter(e=>e.kpi);
- $('#k1').textContent=fm(sum(E,e=>e.payout));$('#u1').textContent='Sum of Pay Out columns';
+function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.payout-a.payout)[0],kp=E.filter(e=>e.kpi&&!e.simple);
+ $('#k1').textContent=fm(sum(E,e=>e.payout));$('#u1').textContent='of '+fm(sum(E,e=>e.total))+' total incentive';
  $('#k2').textContent=fm(sum(E,e=>e.ta));$('#u2').textContent='Sum of TA columns';
  $('#k3').textContent=E.length;$('#u3').textContent=TEAMS.map(t=>t+' '+E.filter(e=>e.team===t).length).join(' · ');
- $('#k4').textContent=kp.length?pc(sum(kp,e=>e.kpi)/kp.length):'–';$('#u4').textContent=kp.length+' advisors with KPI';
+ $('#k4').textContent=kp.length?pc(sum(kp,e=>e.kpi)/kp.length):'–';$('#u4').textContent=kp.length+' advisors with KPI parameters';
  $('#k5').textContent=top?top.name:'–';$('#u5').textContent=top?fm(top.payout)+' · '+top.team:'';
  $('#k6').textContent=E.length-P.length;$('#u6').textContent='of '+E.length+' advisors';
  mk('c1','doughnut',{labels:TEAMS,datasets:[{data:TEAMS.map(t=>sum(E.filter(e=>e.team===t),e=>e.payout)),backgroundColor:PAL}]});
@@ -163,21 +164,28 @@ function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.
  const cnt=SL.map(s=>sum(E,e=>Object.values(e.groups).filter(g=>(SL.includes(g.slab)?g.slab:'Gate Opener')===s&&(g.amt||s!=='No slab')).length));
  mk('c4','doughnut',{labels:SL,datasets:[{data:cnt,backgroundColor:SC}]})}
 function pool(){return S.seg==='All'?S.emps:S.emps.filter(e=>e.team===S.seg)}
-function p2(){const E=pool(),cats=S.cats.filter(c=>E.some(e=>e.groups[c]?.amt));
- mk('d1','bar',{labels:E.map(e=>e.name),datasets:cats.map((c,i)=>({label:c,data:E.map(e=>e.groups[c]?.amt||0),backgroundColor:PAL[i%10]}))},{scales:{x:{stacked:true},y:{stacked:true,...money}},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
+function p2(){const A=pool(),sim=A.length>0&&A.every(e=>e.simple),E=sim?A:A.filter(e=>!e.simple),cats=S.cats.filter(c=>E.some(e=>e.groups[c]?.amt));
+ $('#d3').closest('.c').style.display=$('#d4').closest('.c').style.display=sim?'none':'';
+ $('#h1').textContent=sim?'Main incentive vs payout':'Incentive mix per advisor';$('#h2').textContent=sim?'Target score (%)':'KPI score (%)';
+ mk('d1','bar',{labels:E.map(e=>e.name),datasets:sim?[{label:'Main incentive',data:E.map(e=>e.total),backgroundColor:PAL[0]},{label:'Pay Out',data:E.map(e=>e.payout),backgroundColor:PAL[1]}]:cats.map((c,i)=>({label:c,data:E.map(e=>e.groups[c]?.amt||0),backgroundColor:PAL[i%10]}))},{scales:{x:{stacked:!sim},y:{stacked:!sim,...money}},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
  const K=E.filter(e=>e.kpi);mk('d2','bar',{labels:K.map(e=>e.name),datasets:[{data:K.map(e=>+(e.kpi*100).toFixed(1)),backgroundColor:PAL[5]}]},{...nl,indexAxis:'y'});
  mk('d3','doughnut',{labels:cats,datasets:[{data:cats.map(c=>sum(E,e=>e.groups[c]?.amt||0)),backgroundColor:PAL}]});
  mk('d4','bar',{labels:cats,datasets:SL.map((s,i)=>({label:s,backgroundColor:SC[i],data:cats.map(c=>E.filter(e=>(e.groups[c]?.slab||'No slab')===s).length)}))},{scales:{x:{stacked:true},y:{stacked:true,ticks:{precision:0}}}});
- const [k,d]=S.sort,val=(e,c)=>c==='name'?e.name:c==='team'?e.team:c==='code'?e.code:c==='payout'||c==='ta'||c==='kpi'?e[c]:(e.groups[c]?.amt||0);
- const rows=[...E].sort((a,b)=>{const x=val(a,k),y=val(b,k);return(typeof x==='string'?x.localeCompare(y):x-y)*d});
- const cols=['team','code','name',...cats,'ta','kpi','payout'],H={ta:'TA',kpi:'KPI',payout:'Pay Out',team:'Team',code:'Code',name:'Name'};
- $('#tb').innerHTML='<thead><tr>'+cols.map(c=>`<th data-c="${c}">${H[c]||c}${k===c?(d>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+rows.map(e=>`<tr data-c="${e.code}" style="cursor:pointer">`+cols.map(c=>{const v=val(e,c);return`<td>${c==='kpi'?(v?pc(v):'–'):typeof v==='number'?fm(v):v}</td>`}).join('')+'</tr>').join('')+'</tbody>'}
+ const [k,d]=S.sort,val=(e,c)=>c==='name'?e.name:c==='team'?e.team:c==='code'?e.code:c==='payout'||c==='ta'||c==='kpi'||c==='total'?e[c]:(e.groups[c]?.amt||0);
+ const rows=[...A].sort((a,b)=>{const x=val(a,k),y=val(b,k);return(typeof x==='string'?x.localeCompare(y):x-y)*d});
+ const cols=['team','code','name',...cats,'ta','kpi','total','payout'],H={total:'Incentive',ta:'TA',kpi:'KPI',payout:'Pay Out',team:'Team',code:'Code',name:'Name'};
+ $('#tb').innerHTML='<thead><tr>'+cols.map(c=>`<th data-c="${c}">${H[c]||c}${k===c?(d>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+rows.map(e=>`<tr data-c="${e.code}" style="cursor:pointer">`+cols.map(c=>{const v=val(e,c);return`<td>${e.simple&&(c==='ta'||cats.includes(c))?'–':c==='kpi'?(v?pc(v):'–'):typeof v==='number'?fm(v):v}</td>`}).join('')+'</tr>').join('')+'</tbody>'}
 function p3(){const E=S.emps,sel=$('#sel');if(!S.cur||!E.find(e=>e.code===S.cur))S.cur=E[0]?.code;
  sel.innerHTML=E.map(e=>`<option value="${e.code}">${e.name} (${e.team} · ${e.code})</option>`).join('');sel.value=S.cur;
  const e=E.find(x=>x.code===S.cur);if(!e)return;const T=E.filter(x=>x.team===e.team),rk=[...T].sort((a,b)=>b.payout-a.payout).findIndex(x=>x.code===e.code)+1;
  $('#av').textContent=e.name[0];$('#pn').textContent=e.name;$('#pm').textContent=e.code+' · '+e.team+' advisor';
- $('#pf').innerHTML=[['Pay Out',fm(e.payout)],['TA',fm(e.ta)],['KPI',e.kpi?pc(e.kpi):'–'],['Rank in '+e.team,rk+' of '+T.length],['Total incentive',fm(e.total)],['Categories earning',Object.values(e.groups).filter(g=>g.amt>0).length+' of '+Object.keys(e.groups).length]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+ $('#pf').innerHTML=(e.simple?[['Main incentive',fm(e.total)],['Target score',e.kpi?pc(e.kpi):'–'],['Eligible incentive',fm(e.elig||e.payout)],['Rewards',fm(e.rew)],['Pay Out',fm(e.payout)],['Rank in '+e.team,rk+' of '+T.length]]:[['Pay Out',fm(e.payout)],['TA',fm(e.ta)],['KPI',e.kpi?pc(e.kpi):'–'],['Rank in '+e.team,rk+' of '+T.length],['Total incentive',fm(e.total)],['Categories earning',Object.values(e.groups).filter(g=>g.amt>0).length+' of '+Object.keys(e.groups).length]]).map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
  const cs=Object.keys(e.groups);
+ $('#t1').textContent=e.simple?'Paid vs not paid':'Where the incentive comes from';$('#t3').textContent=e.simple?'Payout breakdown':'Category details';
+ if(e.simple){const gap=Math.max(e.total-e.payout,0);
+  mk('e1','doughnut',{labels:['Paid out','Not paid'],datasets:[{data:[e.payout,gap],backgroundColor:[PAL[1],'#d5d9e8']}]});
+  mk('e2','bar',{labels:['Main incentive','Pay Out'],datasets:[{label:e.name,data:[e.total,e.payout],backgroundColor:PAL[0]},{label:e.team+' average',data:[sum(T,x=>x.total)/T.length,sum(T,x=>x.payout)/T.length],backgroundColor:'#d5d9e8'}]},{scales:{y:money},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
+  $('#pt').innerHTML='<thead><tr><th>Item</th><th>Value</th></tr></thead><tbody>'+[['Main incentive',fm(e.total)],['Target score',e.kpi?pc(e.kpi):'–'],['Eligible incentive',fm(e.elig||e.payout)],['Any rewards',fm(e.rew)],['Pay Out',fm(e.payout)]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')+'</tbody>';return}
  mk('e1','doughnut',{labels:cs.filter(c=>e.groups[c].amt>0),datasets:[{data:cs.filter(c=>e.groups[c].amt>0).map(c=>e.groups[c].amt),backgroundColor:PAL}]});
  mk('e2','bar',{labels:cs,datasets:[{label:e.name,data:cs.map(c=>e.groups[c].amt),backgroundColor:PAL[0]},{label:e.team+' average',data:cs.map(c=>sum(T,x=>x.groups[c]?.amt||0)/T.length),backgroundColor:'#d5d9e8'}]},{scales:{y:money},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
  $('#pt').innerHTML='<thead><tr><th>Category</th><th></th><th></th><th>Achieved</th><th>Slab</th><th>Inc %</th><th>Amount</th></tr></thead><tbody>'+cs.map(c=>{const g=e.groups[c];return`<tr><td>${c}</td><td></td><td></td><td>${g.ach?Math.round(g.ach).toLocaleString('en-IN'):'–'}</td><td>${sl(g.slab)}</td><td>${g.inc?pc(g.inc):'–'}</td><td>${fm(g.amt)}</td></tr>`}).join('')+`<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td></td><td><b>${fm(e.total)}</b></td></tr></tbody>`}

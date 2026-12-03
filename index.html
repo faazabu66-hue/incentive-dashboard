@@ -103,7 +103,7 @@ select{padding:7px 10px;border:1px solid var(--bd);border-radius:10px;min-width:
 /* ===== CONFIG: edit these. Add a line to tabs for each team/tab. sum:true adds up repeated TA / Pay Out columns ===== */
 const CONFIG={
  sheetId:'1jDOQ7_hbd_wjQDp-3tXVbhYuN-T7-neH5-p94Xs55rA',
- tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true},{team:'CS Warranty',tab:'',gid:'2034808197',hd:1,type:'simple'}],
+ tabs:[{team:'PMGR',tab:'',gid:'1841229462'},{team:'BP',tab:'',gid:'1940601097',sum:true},{team:'CS Warranty',tab:'',gid:'2034808197',hd:1,type:'simple'},{team:'PMGR Support',tab:'',gid:'397140379',hd:1,type:'simple',kpi:true,kl:'KPI'}],
  refreshSec:60
 };
 /* ================================ */
@@ -115,21 +115,21 @@ const num=s=>{s=String(s??'').trim();if(!s||s==='-')return 0;const n=parseFloat(
 function csv(t){const r=[];let w=[],c='',q=0;for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h=='"'){if(t[i+1]=='"'){c+='"';i++}else q=0}else c+=h}else if(h=='"')q=1;else if(h==','){w.push(c);c=''}else if(h=='\n'){w.push(c);r.push(w);w=[];c=''}else if(h!='\r')c+=h}w.push(c);r.push(w);return r}
 function parse(rows,team,sm,sp){
  const K=s=>String(s||'').toLowerCase().replace(/[\s%]/g,'').replace(/^(.+)\1$/,'$1');
- const hi=rows.findIndex(r=>r.some(c=>['code','id'].includes(K(c))));if(hi<0)throw Error('No column named "Code" in '+team+' tab.');
+ const hi=rows.findIndex(r=>r.some(c=>['code','id'].includes(K(c)))||(sp&&r.some(c=>K(c)==='name')&&r.some(c=>K(c)==='payout')));if(hi<0)throw Error('No column named "Code" in '+team+' tab.');
  const F={achieved:'ach',slab:'slab',inc:'inc',amount:'amt'};let cur='';
  const map=rows[hi].map(l=>{l=String(l||'').trim();const k=K(l);
-  const A={id:'code',payrollname:'name',kpiscore:'kpi'};if(A[k])return{t:A[k]};const B={mainincentive:'main',eligibleincentive:'elig',anyrewards:'rew'};if(sp&&B[k])return{t:B[k]};
+  const A={id:'code',payrollname:'name',kpiscore:'kpi'};if(A[k])return{t:A[k]};const B={mainincentive:'main',eligibleincentive:'elig',anyrewards:'rew',amount:'main',split:'split',designation:'des'};if(sp&&B[k])return{t:B[k]};
   if(['code','name','ta','kpi','payout'].includes(k))return{t:k};
   const m=l.match(/^(.*?)\s*(Achieved|Slab|Inc\s*%?|Amount)$/i);
   if(m){const g=m[1].trim();if(g)cur=g;const f=F[K(m[2])];if(f&&cur)return{t:f,g:cur}}
   return null});
- const ni=map.findIndex(m=>m&&m.t==='name'),ci=map.findIndex(m=>m&&m.t==='code');
+ const ni=map.findIndex(m=>m&&m.t==='name');let ci=map.findIndex(m=>m&&m.t==='code');if(ci<0&&sp&&ni>0){ci=ni-1;map[ci]={t:'code'}}
  return rows.slice(hi+1).filter(r=>(r[ni]||'').trim()&&(r[ci]||'').trim()).map(r=>{
-  const e={team,groups:{},ta:0,kpi:0,payout:0,main:0,elig:0,rew:0,simple:!!sp};
+  const e={team,groups:{},ta:0,kpi:0,payout:0,main:0,elig:0,rew:0,simple:!!sp,kp:!sp||!!sp.kpi,kl:(sp&&sp.kl)||'Target score',split:0,des:''};
   map.forEach((m,j)=>{if(!m)return;const v=r[j]||'';
    if(m.t==='code')e.code=v.trim();else if(m.t==='name')e.name=v.trim();
    else if(m.t==='ta')e.ta=(sm?e.ta:0)+num(v);else if(m.t==='payout')e.payout=(sm?e.payout:0)+num(v);else if(m.t==='kpi'){const k=num(v);if(k)e.kpi=k}
-   else if(m.t==='main')e.main=num(v);else if(m.t==='elig')e.elig=num(v);else if(m.t==='rew')e.rew=num(v);
+   else if(m.t==='main')e.main=num(v);else if(m.t==='elig')e.elig=num(v);else if(m.t==='rew')e.rew=num(v);else if(m.t==='split')e.split=num(v);else if(m.t==='des')e.des=v.trim();
    else{const g=e.groups[m.g]??={ach:0,slab:'No slab',inc:0,amt:0};
     if(m.t==='slab'){const s=v.trim();g.slab=s&&s!=='-'?s:'No slab'}else g[m.t]=num(v)}});
   e.total=e.simple?(e.main||e.payout):sum(Object.values(e.groups),g=>g.amt);return e})}
@@ -140,7 +140,7 @@ async function load(){
    const u=`https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=${t.hd||2}&`+(t.gid?'gid='+t.gid:'sheet='+encodeURIComponent(t.tab))+'&_='+Date.now();
    const res=await fetch(u);if(!res.ok)throw Error('Cannot read "'+(t.tab||t.team)+'" (HTTP '+res.status+').');
    const txt=await res.text();if(txt.trim().startsWith('<'))throw Error('Sheet is private. Share it as "Anyone with the link can view".');
-   all=all.concat(parse(csv(txt),t.team,t.sum,t.type==='simple'))}catch(x){bad.push(t.team+': '+x.message)}}
+   all=all.concat(parse(csv(txt),t.team,t.sum,t.type==='simple'&&t))}catch(x){bad.push(t.team+': '+x.message)}}
   if(!all.length&&bad.length)throw Error(bad.join(' | '));
   S.emps=all;S.cats=[...new Set(all.flatMap(e=>Object.keys(e.groups)))].filter(c=>all.some(e=>e.groups[c]?.amt));
   $('#err').style.display=bad.length?'block':'none';$('#err').textContent=bad.length?'Not loaded: '+bad.join(' | '):'';$('#st').className='';$('#st span').textContent='Live · '+new Date().toLocaleTimeString();
@@ -150,7 +150,7 @@ function mk(id,type,data,opt){CH[id]?.destroy();CH[id]=new Chart($('#'+id),{type
 const money={ticks:{callback:v=>v>=1000?v/1000+'k':v}},nl={plugins:{legend:{display:false}}};
 const sl=n=>`<span class="pill" style="background:${SC[SL.indexOf(n)]||'#a855f7'}">${n}</span>`;
 function render(){p1();p2();p3()}
-function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.payout-a.payout)[0],kp=E.filter(e=>e.kpi&&!e.simple);
+function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.payout-a.payout)[0],kp=E.filter(e=>e.kpi&&e.kp);
  $('#k1').textContent=fm(sum(E,e=>e.payout));$('#u1').textContent='of '+fm(sum(E,e=>e.total))+' total incentive';
  $('#k2').textContent=fm(sum(E,e=>e.ta));$('#u2').textContent='Sum of TA columns';
  $('#k3').textContent=E.length;$('#u3').textContent=TEAMS.map(t=>t+' '+E.filter(e=>e.team===t).length).join(' · ');
@@ -166,9 +166,9 @@ function p1(){const E=S.emps,P=E.filter(e=>e.payout>0),top=[...E].sort((a,b)=>b.
 function pool(){return S.seg==='All'?S.emps:S.emps.filter(e=>e.team===S.seg)}
 function p2(){const A=pool(),sim=A.length>0&&A.every(e=>e.simple),E=sim?A:A.filter(e=>!e.simple),cats=S.cats.filter(c=>E.some(e=>e.groups[c]?.amt));
  $('#d3').closest('.c').style.display=$('#d4').closest('.c').style.display=sim?'none':'';
- $('#h1').textContent=sim?'Main incentive vs payout':'Incentive mix per advisor';$('#h2').textContent=sim?'Target score (%)':'KPI score (%)';
+ $('#h1').textContent=sim?'Main incentive vs payout':'Incentive mix per advisor';$('#h2').textContent=sim?A[0].kl+' (%)':'KPI score (%)';
  mk('d1','bar',{labels:E.map(e=>e.name),datasets:sim?[{label:'Main incentive',data:E.map(e=>e.total),backgroundColor:PAL[0]},{label:'Pay Out',data:E.map(e=>e.payout),backgroundColor:PAL[1]}]:cats.map((c,i)=>({label:c,data:E.map(e=>e.groups[c]?.amt||0),backgroundColor:PAL[i%10]}))},{scales:{x:{stacked:!sim},y:{stacked:!sim,...money}},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
- const K=E.filter(e=>e.kpi);mk('d2','bar',{labels:K.map(e=>e.name),datasets:[{data:K.map(e=>+(e.kpi*100).toFixed(1)),backgroundColor:PAL[5]}]},{...nl,indexAxis:'y'});
+ const K=A.filter(e=>e.kpi&&(e.kp||sim));mk('d2','bar',{labels:K.map(e=>e.name),datasets:[{data:K.map(e=>+(e.kpi*100).toFixed(1)),backgroundColor:PAL[5]}]},{...nl,indexAxis:'y'});
  mk('d3','doughnut',{labels:cats,datasets:[{data:cats.map(c=>sum(E,e=>e.groups[c]?.amt||0)),backgroundColor:PAL}]});
  mk('d4','bar',{labels:cats,datasets:SL.map((s,i)=>({label:s,backgroundColor:SC[i],data:cats.map(c=>E.filter(e=>(e.groups[c]?.slab||'No slab')===s).length)}))},{scales:{x:{stacked:true},y:{stacked:true,ticks:{precision:0}}}});
  const [k,d]=S.sort,val=(e,c)=>c==='name'?e.name:c==='team'?e.team:c==='code'?e.code:c==='payout'||c==='ta'||c==='kpi'||c==='total'?e[c]:(e.groups[c]?.amt||0);
@@ -178,14 +178,15 @@ function p2(){const A=pool(),sim=A.length>0&&A.every(e=>e.simple),E=sim?A:A.filt
 function p3(){const E=S.emps,sel=$('#sel');if(!S.cur||!E.find(e=>e.code===S.cur))S.cur=E[0]?.code;
  sel.innerHTML=E.map(e=>`<option value="${e.code}">${e.name} (${e.team} · ${e.code})</option>`).join('');sel.value=S.cur;
  const e=E.find(x=>x.code===S.cur);if(!e)return;const T=E.filter(x=>x.team===e.team),rk=[...T].sort((a,b)=>b.payout-a.payout).findIndex(x=>x.code===e.code)+1;
- $('#av').textContent=e.name[0];$('#pn').textContent=e.name;$('#pm').textContent=e.code+' · '+e.team+' advisor';
- $('#pf').innerHTML=(e.simple?[['Main incentive',fm(e.total)],['Target score',e.kpi?pc(e.kpi):'–'],['Eligible incentive',fm(e.elig||e.payout)],['Rewards',fm(e.rew)],['Pay Out',fm(e.payout)],['Rank in '+e.team,rk+' of '+T.length]]:[['Pay Out',fm(e.payout)],['TA',fm(e.ta)],['KPI',e.kpi?pc(e.kpi):'–'],['Rank in '+e.team,rk+' of '+T.length],['Total incentive',fm(e.total)],['Categories earning',Object.values(e.groups).filter(g=>g.amt>0).length+' of '+Object.keys(e.groups).length]]).map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+ $('#av').textContent=e.name[0];$('#pn').textContent=e.name;$('#pm').textContent=e.code+' · '+e.team+(e.des?' · '+e.des:' advisor');
+ const sr=[['Main incentive',fm(e.total)],[e.kl,e.kpi?pc(e.kpi):'–'],...(e.split?[['Split share',pc(e.split)]]:[]),...(e.elig?[['Eligible incentive',fm(e.elig)]]:[]),...(e.rew?[['Rewards',fm(e.rew)]]:[]),['Pay Out',fm(e.payout)]];
+ $('#pf').innerHTML=(e.simple?[...sr,['Rank in '+e.team,rk+' of '+T.length]]:[['Pay Out',fm(e.payout)],['TA',fm(e.ta)],['KPI',e.kpi?pc(e.kpi):'–'],['Rank in '+e.team,rk+' of '+T.length],['Total incentive',fm(e.total)],['Categories earning',Object.values(e.groups).filter(g=>g.amt>0).length+' of '+Object.keys(e.groups).length]]).map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
  const cs=Object.keys(e.groups);
  $('#t1').textContent=e.simple?'Paid vs not paid':'Where the incentive comes from';$('#t3').textContent=e.simple?'Payout breakdown':'Category details';
  if(e.simple){const gap=Math.max(e.total-e.payout,0);
   mk('e1','doughnut',{labels:['Paid out','Not paid'],datasets:[{data:[e.payout,gap],backgroundColor:[PAL[1],'#d5d9e8']}]});
   mk('e2','bar',{labels:['Main incentive','Pay Out'],datasets:[{label:e.name,data:[e.total,e.payout],backgroundColor:PAL[0]},{label:e.team+' average',data:[sum(T,x=>x.total)/T.length,sum(T,x=>x.payout)/T.length],backgroundColor:'#d5d9e8'}]},{scales:{y:money},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
-  $('#pt').innerHTML='<thead><tr><th>Item</th><th>Value</th></tr></thead><tbody>'+[['Main incentive',fm(e.total)],['Target score',e.kpi?pc(e.kpi):'–'],['Eligible incentive',fm(e.elig||e.payout)],['Any rewards',fm(e.rew)],['Pay Out',fm(e.payout)]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')+'</tbody>';return}
+  $('#pt').innerHTML='<thead><tr><th>Item</th><th>Value</th></tr></thead><tbody>'+sr.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')+'</tbody>';return}
  mk('e1','doughnut',{labels:cs.filter(c=>e.groups[c].amt>0),datasets:[{data:cs.filter(c=>e.groups[c].amt>0).map(c=>e.groups[c].amt),backgroundColor:PAL}]});
  mk('e2','bar',{labels:cs,datasets:[{label:e.name,data:cs.map(c=>e.groups[c].amt),backgroundColor:PAL[0]},{label:e.team+' average',data:cs.map(c=>sum(T,x=>x.groups[c]?.amt||0)/T.length),backgroundColor:'#d5d9e8'}]},{scales:{y:money},plugins:{legend:{position:'bottom',labels:{boxWidth:10,usePointStyle:true}}}});
  $('#pt').innerHTML='<thead><tr><th>Category</th><th></th><th></th><th>Achieved</th><th>Slab</th><th>Inc %</th><th>Amount</th></tr></thead><tbody>'+cs.map(c=>{const g=e.groups[c];return`<tr><td>${c}</td><td></td><td></td><td>${g.ach?Math.round(g.ach).toLocaleString('en-IN'):'–'}</td><td>${sl(g.slab)}</td><td>${g.inc?pc(g.inc):'–'}</td><td>${fm(g.amt)}</td></tr>`}).join('')+`<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td></td><td><b>${fm(e.total)}</b></td></tr></tbody>`}
@@ -207,7 +208,7 @@ function say(q){if(!q.trim())return;const m=$('#msgs');m.insertAdjacentHTML('bef
 $('#af').onsubmit=e=>{e.preventDefault();say($('#aq').value)};
 function ask(q){
  if(!S.emps.length)return'The sheet is not loaded yet.';
- const l=q.toLowerCase();let E=S.emps;const tm=TEAMS.find(t=>new RegExp('\\b'+t.toLowerCase()+'\\b').test(l))||'';if(tm)E=E.filter(e=>e.team===tm);
+ const l=q.toLowerCase();let E=S.emps;const tm=TEAMS.filter(t=>new RegExp('\\b'+t.toLowerCase()+'\\b').test(l)).sort((a,b)=>b.length-a.length)[0]||'';if(tm)E=E.filter(e=>e.team===tm);
  const emp=S.emps.find(e=>e.code.toLowerCase()===l.trim()||l.includes(e.code.toLowerCase())||e.name.toLowerCase().split(/\s+/).some(w=>w.length>2&&new RegExp('\\b'+w+'\\b').test(l)));
  const cat=S.cats.find(c=>l.includes(c.toLowerCase()))||S.cats.find(c=>c.toLowerCase().split(/\s+/).some(w=>w.length>3&&!['promotion'].includes(w)&&l.includes(w)));
  const metric=/kpi/.test(l)?'kpi':/\bta\b/.test(l)?'ta':cat?'cat':'payout',lab={kpi:'KPI',ta:'TA',cat:cat+' amount',payout:'payout'}[metric];
